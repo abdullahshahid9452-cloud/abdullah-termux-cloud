@@ -1,0 +1,244 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ABDULLAH TERMUX CLOUD</title>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080d14;color:#e5edf5;font-family:monospace}
+header{padding:16px;background:#101a26;border-bottom:1px solid #263548}
+h2{margin:0;color:#36e69b;font-size:19px}
+small{color:#8c9bad}
+nav{display:flex;gap:8px;padding:10px;overflow:auto}
+button,select{background:#172536;color:#e5edf5;border:1px solid #34475d;padding:10px;border-radius:7px}
+button:active{background:#246b51}
+main{padding:10px}
+.panel{background:#101a26;border:1px solid #263548;border-radius:9px;padding:12px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+textarea{width:100%;height:240px;background:#080d14;color:#55e6a2;border:1px solid #263548;border-radius:7px;padding:12px;font:14px monospace;resize:vertical}
+#output{height:155px;overflow:auto;white-space:pre-wrap;color:#65e9a5;background:#05090e;padding:12px;border-radius:7px}
+#preview{width:100%;height:260px;background:white;border:0;border-radius:7px}
+input{background:#080d14;color:white;border:1px solid #34475d;padding:11px;border-radius:7px;min-width:0;flex:1}
+label{color:#9aabba}
+footer{text-align:center;color:#68798c;padding:18px;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+<h2>⚡ ABDULLAH TERMUX CLOUD</h2>
+<small>Personal Browser Coding Environment</small>
+</header>
+
+<nav>
+<button onclick="show('editor')">Code Editor</button>
+<button onclick="show('terminal')">Terminal</button>
+<button onclick="show('preview')">Preview</button>
+</nav>
+
+<main>
+<section class="panel" id="editor">
+<div class="row">
+<select id="language" onchange="changeLanguage()">
+<option value="python">Python</option>
+<option value="javascript">JavaScript</option>
+<option value="html">HTML</option>
+<option value="css">CSS</option>
+</select>
+<button onclick="runCode()">▶ Run</button>
+<button onclick="saveCode()">Save</button>
+<button onclick="loadCode()">Load</button>
+</div>
+<br>
+<input id="filename" value="main.py" aria-label="File name">
+<br><br>
+<textarea id="code" spellcheck="false">print("Welcome to ABDULLAH TERMUX CLOUD!")
+print("Python is running!")</textarea>
+</section>
+
+<section class="panel" id="terminal">
+<div class="row">
+<strong style="color:#39e69c">root@abdullah:~#</strong>
+<small id="status">Browser environment ready</small>
+</div>
+<br>
+<div id="output">ABDULLAH TERMUX CLOUD V1
+Type help for available commands.
+</div>
+<br>
+<div class="row">
+<input id="command" placeholder="Enter command..." onkeydown="if(event.key==='Enter') terminalCommand()">
+<button onclick="terminalCommand()">Enter</button>
+<button onclick="clearTerminal()">Clear</button>
+</div>
+</section>
+
+<section class="panel" id="previewPanel">
+<strong>Live Preview</strong>
+<br><br>
+<iframe id="preview" sandbox="allow-scripts"></iframe>
+</section>
+</main>
+
+<footer>Developed by Abdullah Shahid | ABDULLAH TERMUX CLOUD</footer>
+
+<script>
+const $=id=>document.getElementById(id);
+let pyodide=null;
+let pyLoading=null;
+
+function show(which){
+ $('editor').style.display=which==='editor'?'block':'none';
+ $('terminal').style.display=which==='terminal'?'block':'none';
+ $('previewPanel').style.display=which==='preview'?'block':'none';
+}
+
+function changeLanguage(){
+ const lang=$('language').value;
+ const names={python:'main.py',javascript:'main.js',html:'index.html',css:'style.css'};
+ $('filename').value=names[lang];
+ const samples={
+ python:'print("Hello Abdullah!")',
+ javascript:'console.log("Hello Abdullah!");',
+ html:'<h1>Hello Abdullah!</h1>\\n<p>My first webpage</p>',
+ css:'body { background: black; color: lime; }'
+ };
+ $('code').value=samples[lang];
+}
+
+function log(text){
+ $('output').textContent+=String(text)+'\\n';
+ $('output').scrollTop=$('output').scrollHeight;
+}
+
+function clearTerminal(){
+ $('output').textContent='';
+}
+
+async function loadPython(){
+ if(pyodide)return pyodide;
+ if(pyLoading)return pyLoading;
+ pyLoading=(async()=>{
+  $('status').textContent='Loading Python...';
+  log('Loading Python runtime. Please wait...');
+  pyodide=await loadPyodide();
+  $('status').textContent='Python ready';
+  log('Python runtime loaded successfully.');
+  return pyodide;
+ })();
+ try{return await pyLoading;}
+ catch(e){
+  pyodide=null;pyLoading=null;
+  $('status').textContent='Python loading failed';
+  throw e;
+ }
+}
+
+async function runCode(){
+ const lang=$('language').value;
+ const code=$('code').value;
+ if(!code.trim()){log('Nothing to run.');return}
+ show('terminal');
+ log('> Running '+lang+'...');
+ try{
+  if(lang==='python'){
+   const py=await loadPython();
+   py.setStdout({batched:s=>log(s)});
+   py.setStderr({batched:s=>log('ERROR: '+s)});
+   await py.runPythonAsync(code);
+  }
+  else if(lang==='javascript'){
+   const frame=document.createElement('iframe');
+   frame.sandbox='allow-scripts';
+   frame.style.display='none';
+   document.body.appendChild(frame);
+   frame.onload=()=>{
+    const script=frame.contentDocument.createElement('script');
+    script.textContent=`
+    const old=console.log;
+    console.log=(...a)=>parent.postMessage({
+      type:'abdullah-log',data:a.join(' ')
+    },'*');
+    window.onerror=(m)=>parent.postMessage({
+      type:'abdullah-log',data:'ERROR: '+m
+    },'*');
+    try{${code}}catch(e){
+      console.log('ERROR: '+e.message);
+    }`;
+    frame.contentDocument.body.appendChild(script);
+    setTimeout(()=>frame.remove(),1500);
+   };
+   frame.srcdoc='<html><body></body></html>';
+   window.addEventListener('message',function handler(e){
+    if(e.data?.type==='abdullah-log'){
+      log(e.data.data);
+    }
+   },{once:false});
+   setTimeout(()=>window.removeEventListener('message',()=>{}),2000);
+  }
+  else if(lang==='html'){
+   $('preview').srcdoc=code;
+   show('preview');
+  }
+  else if(lang==='css'){
+   $('preview').srcdoc='<style>'+code+'</style><h1>CSS Preview</h1><p>ABDULLAH TERMUX CLOUD</p>';
+   show('preview');
+  }
+  log('> Finished.');
+ }catch(e){
+  log('ERROR: '+e.message);
+ }
+}
+
+function saveCode(){
+ try{
+  const file={
+   name:$('filename').value,
+   language:$('language').value,
+   code:$('code').value
+  };
+  localStorage.setItem('abdullah_project',JSON.stringify(file));
+  log('Project saved in browser storage.');
+ }catch(e){log('Save error: '+e.message)}
+}
+
+function loadCode(){
+ try{
+  const data=JSON.parse(localStorage.getItem('abdullah_project'));
+  if(!data){log('No saved project found.');return}
+  $('filename').value=data.name;
+  $('language').value=data.language;
+  $('code').value=data.code;
+  log('Project loaded.');
+ }catch(e){log('Load error: '+e.message)}
+}
+
+function terminalCommand(){
+ const input=$('command');
+ const cmd=input.value.trim();
+ input.value='';
+ if(!cmd)return;
+ log('root@abdullah:~# '+cmd);
+ const parts=cmd.split(' ');
+ const commands={
+  help:()=>log('Available: help, ls, pwd, date, whoami, clear, echo, python --version, node --version'),
+  ls:()=>log('main.py  main.js  index.html  style.css'),
+  pwd:()=>log('/home/abdullah'),
+  whoami:()=>log('abdullah'),
+  date:()=>log(new Date().toString()),
+  clear:()=>clearTerminal(),
+  'python --version':()=>log('Python 3 (Pyodide browser runtime)'),
+  'node --version':()=>log('JavaScript browser runtime'),
+ };
+ if(commands[cmd])commands[cmd]();
+ else if(parts[0]==='echo')log(parts.slice(1).join(' '));
+ else if(cmd==='python')log('Select Python in Code Editor and press Run.');
+ else log('Command not available in browser terminal. Type help.');
+}
+
+show('editor');
+</script>
+</body>
+</html>
